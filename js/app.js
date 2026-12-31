@@ -6,7 +6,7 @@ import { renderProfile } from "./profile-view.js";
 import { fillEditor, readEditor, addLink, renderEditorLinks, syncMusicFields } from "./editor.js";
 
 const $ = id => document.getElementById(id);
-const backend = new ApiBackend({ baseUrl: window.PERSONA_API_URL || "" });
+const backend = new ApiBackend({ baseUrl: "https://persona-cs.onrender.com" });
 const asciiPortrait = createAsciiPortrait($("ascii-portrait"));
 const audio = new Audio();
 audio.preload = "none";
