@@ -129,6 +129,7 @@ async function refresh() {
   fillEditor(profile);
   document.documentElement.dataset.theme = profile.theme || "obsidian";
   asciiPortrait.setRippleEnabled(false);
+  console.log("portraitUrl:", profile.asciiPortraitUrl);
   asciiPortrait.setImage(profile.asciiPortraitUrl);
   $("profile-start").classList.remove("is-entering");
   requestAnimationFrame(() => $("profile-start").classList.add("is-entering"));
