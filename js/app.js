@@ -7,7 +7,7 @@ import { fillEditor, readEditor, addLink, renderEditorLinks, syncMusicFields } f
 
 const $ = id => document.getElementById(id);
 const backend = new ApiBackend({ // Same origin when Express serves the page; the Render API when on GitHub Pages.
-  baseUrl: location.hostname.endsWith("github.io") ? "https://persona-cs.duckdns.org" : "" });
+  baseUrl: location.hostname.endsWith("github.io") ? "http://persona-cs.duckdns.org" : "" });
 const asciiPortrait = createAsciiPortrait($("ascii-portrait"));
 const audio = new Audio();
 audio.preload = "none";
