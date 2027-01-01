@@ -144,10 +144,12 @@ app.post("/api/auth/sign-up", async (req, res, next) => {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const user = (await client.query("INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id,email", [email, hash])).rows[0];
+      const user = (await client.query("INSERT INTO public.users
+                                       (email,password_hash) VALUES($1,$2) RETURNING id,email", [email, hash])).rows[0];
       const baseHandle = email.split("@")[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 14) || "persona";
       const profile = { ...defaults, handle: `${baseHandle}_${user.id.slice(0, 7)}` };
-      await client.query("INSERT INTO profiles(user_id,handle,data) VALUES($1,$2,$3)", [user.id, profile.handle, profile]);
+      await client.query("INSERT INTO public.profiles
+                         (user_id,handle,data) VALUES($1,$2,$3)", [user.id, profile.handle, profile]);
       await client.query("COMMIT");
       issueSession(res, user);
       res.status(201).json({ user: { id: user.id, email: user.email } });
