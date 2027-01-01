@@ -19,7 +19,7 @@ const mediaRoot = path.resolve(process.env.MEDIA_DIR || path.join(root, "uploads
 fs.mkdirSync(mediaRoot, { recursive: true });
 const supabase = createClient(
   process.env.SUPABASE_URL,
-  process.NODE_ENV.SUPABASE_SERVICE_ROLE_KEY
+process.env.SUPABASE_SERVICE_ROLL_KEY
 );
 
 const { Pool } = pg;
