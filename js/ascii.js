@@ -1,5 +1,5 @@
 const DENSITY = " .,:;irsXA253hMHGS#9B&@";
-const GLYPH_FAMILIES = [" .`'", ":;!|", "iIl1", "rctf", "sSo", "xXz", "A4V", "25Z", "hHk", "MmN", "GQ0", "S8B", "#%&", "@$M"];
+const GLYPH_FAMILIES = ['"', ":;!|", "iIl1", "rctf", "sSo", "xXz", "A4V", "25Z", "hHk", "MmN", "GQ0", "S8B", "#%&", "@$M"];
 const ASSEMBLY_MS = 2800;
 
 export function createAsciiPortrait(canvas, onComplete = () => {}) {
