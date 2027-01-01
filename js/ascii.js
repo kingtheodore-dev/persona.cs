@@ -155,7 +155,12 @@ export function createAsciiPortrait(canvas, onComplete = () => {}) {
     if (!source) return;
     const next = new Image();
     next.onload = () => { image = next; prepare(); };
-    next.onerror = () => { image = null; cells = []; };
+    next.onerror = () => {
+      image = null;
+      cells = [];
+      console.error("Could not load ASCII portrait image:", source);
+    };
+    next.crossOrigin = "anonymous";
     next.src = source;
   }
 

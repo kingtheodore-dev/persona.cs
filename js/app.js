@@ -129,8 +129,10 @@ async function refresh() {
   fillEditor(profile);
   document.documentElement.dataset.theme = profile.theme || "obsidian";
   asciiPortrait.setRippleEnabled(false);
-  console.log("portraitUrl:", profile.asciiPortraitUrl);
-  asciiPortrait.setImage(profile.asciiPortraitUrl);
+  const portraitUrl = profile.asciiPortraitUrl
+    ? new URL(profile.asciiPortraitUrl, `${backend.baseUrl}/`).href
+    : "";
+  asciiPortrait.setImage(portraitUrl);
   $("profile-start").classList.remove("is-entering");
   requestAnimationFrame(() => $("profile-start").classList.add("is-entering"));
 }
