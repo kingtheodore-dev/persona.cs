@@ -33,20 +33,13 @@ export class ApiBackend extends BackendAdapter {
         if (contentType.includes("application/json")) {
           detail = (await response.json()).message || "";
         } else {
-          detail = (await response.text()).replace(/\\s+/g, " ").slice(0, 180);
+          detail = (await response.text()).replace(/\s+/g, " ").slice(0, 180);
         }
       } catch {}
-<<<<<<< HEAD
       console.error(`${method} ${url} -> ${response.status}`, detail);
       const error = new Error(detail || `Request failed (HTTP ${response.status}).`);
       error.status = response.status;
       throw error;
-=======
-      const suffix = detail ? ` ${detail}` : "";
-      throw new Error(
-        `Persona CS API returned HTTP ${response.status} for ${method} ${url}.${suffix}`
-      );
->>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
     }
     return response.status === 204 ? null : response.json();
   }
