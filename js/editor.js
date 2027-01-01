@@ -36,7 +36,11 @@ export function syncMusicFields() {
 
 export function readEditor(profile) {
   const handle = $("handle-input").value.trim().replace(/^@/, "");
+<<<<<<< HEAD
   if (!/^[a-z0-9_-]{2,24}$/.test(handle)) throw new Error("Username must be 2–24 characters: lowercase letters, numbers, _ or -.");
+=======
+  if (!/^[A-Za-z0-9_-]{2,24}$/.test(handle)) throw new Error("Username must be 2–24 characters: letters, numbers, _ or -.");
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
   const mode = $("music-mode").value;
   const musicUrl = $("music-url-input").value.trim();
   if (mode === "spotify" && !isSpotifyUrl(musicUrl)) throw new Error("Enter a valid Spotify track, album, or playlist URL. YouTube links are not supported for music.");

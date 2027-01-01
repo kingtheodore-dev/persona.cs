@@ -11,11 +11,22 @@ import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+<<<<<<< HEAD
+=======
+import { createClient } from "@supabase/supabase-js";
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const mediaRoot = path.resolve(process.env.MEDIA_DIR || path.join(root, "uploads"));
 fs.mkdirSync(mediaRoot, { recursive: true });
+<<<<<<< HEAD
+=======
+const supabase = createClient(
+  process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
 const { Pool } = pg;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PG_SSL === "true" ? { rejectUnauthorized: false } : undefined });
 const app = express();
@@ -102,6 +113,7 @@ const defaults = {
   musicMode: "upload", musicVisualStyle: "vinyl", musicUrl: "", audioUrl: ""
 };
 
+<<<<<<< HEAD
 const USERNAME_PATTERN = /^[a-z0-9_-]{2,24}$/;
 const randomHandle = () => `user_${crypto.randomBytes(5).toString("hex")}`;
 
@@ -119,6 +131,8 @@ async function ensureProfile(db, userId) {
   throw new Error("Could not generate a unique username.");
 }
 
+=======
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
 function issueSession(res, user) {
   const token = jwt.sign({ sub: user.id, email: user.email }, jwtSecret, { expiresIn: "14d" });
   res.cookie("persona_session", token, { ...cookieOptions, maxAge: 14 * 24 * 60 * 60 * 1000 });
@@ -140,13 +154,21 @@ function cleanProfile(input, existing = {}) {
   const data = { ...defaults, ...existing, ...input };
   delete data.id; delete data.user_id; delete data.password_hash;
   delete data.audioBlob; delete data.videoBlob;
+<<<<<<< HEAD
   data.handle = String(data.handle || "").replace(/^@/, "");
+=======
+  data.handle = String(data.handle || "").replace(/^@/, "").trim();
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
   data.name = String(data.name || "Persona Space").slice(0, 60);
   data.bio = String(data.bio || "").slice(0, 240);
   data.featureDescription = String(data.featureDescription || "").slice(0, 6000);
   data.status = String(data.status || "Available").slice(0, 40);
   data.links = Array.isArray(data.links) ? data.links.slice(0, 30).map(({ title, url, id }) => ({ id: String(id || crypto.randomUUID()), title: String(title || "").slice(0, 80), url: String(url || "") })) : [];
+<<<<<<< HEAD
   if (!USERNAME_PATTERN.test(data.handle)) throw Object.assign(new Error("Username must be 2–24 lowercase letters, numbers, underscores, or hyphens, with no spaces."), { status: 400 });
+=======
+  if (!/^[A-Za-z0-9_-]{2,24}$/.test(data.handle)) throw Object.assign(new Error("Username must be 2–24 letters, numbers, underscores, or hyphens."), { status: 400 });
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
   if (!["obsidian","midnight","paper","soft-strawberry","hacker","r6","spooky"].includes(data.theme)) data.theme = "obsidian";
   return data;
 }
@@ -160,6 +182,7 @@ app.post("/api/auth/sign-up", async (req, res, next) => {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+<<<<<<< HEAD
       const user = (await client.query(
         "INSERT INTO public.users (email, password_hash) VALUES ($1, $2) RETURNING id, email",
         [email, hash]
@@ -175,14 +198,36 @@ app.post("/api/auth/sign-up", async (req, res, next) => {
       }
       throw e; // anything else is a real fault: let the error handler log it
     }
+=======
+      const user = (
+  await client.query(
+    `INSERT INTO public.users (email, password_hash) VALUES ($1, $2) RETURNING id, email`,
+    [email, hash]
+  )
+).rows[0];
+
+      const baseHandle = email.split("@")[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 14) || "persona";
+      const profile = { ...defaults, handle: `${baseHandle}_${user.id.slice(0, 7)}` };await client.query("INSERT INTO public.profiles(user_id,handle,data) VALUES($1,$2,$3)", [user.id, profile.handle, profile]);await client.query("COMMIT");
+       baseHandle = email.split("@")[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 14) || "persona";
+       profile = { ...defaults, handle: `${baseHandle}_${user.id.slice(0, 7)}` };
+      await client.query("INSERT INTO public.profiles (user_id,handle,data) VALUES($1,$2,$3)", [user.id, profile.handle, profile]);
+      await client.query("COMMIT"); issueSession(res, user);
+      res.status(201).json({ user: { id: user.id, email: user.email } });
+    } catch (e) { await client.query("ROLLBACK"); if (e.code === "23505") return res.status(409).json({ message: "That email or generated username is already registered. Contact support to choose a username after signing in." }); throw e; }
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
     finally { client.release(); }
   } catch (e) { next(e); }
 });
 app.post("/api/auth/sign-in", async (req, res, next) => {
   try {
     const email = String(req.body.email || "").trim().toLowerCase();
+<<<<<<< HEAD
     const user = (await pool.query("SELECT id,email,password_hash FROM public.users WHERE lower(email)=$1", [email])).rows[0];
     if (!user?.password_hash || !await bcrypt.compare(String(req.body.password || ""), user.password_hash)) return res.status(401).json({ message: "Email or password is incorrect." });
+=======
+    const user = (await pool.query("SELECT id,email,password_hash FROM users WHERE email=$1", [email])).rows[0];
+    if (!user || !await bcrypt.compare(String(req.body.password || ""), user.password_hash)) return res.status(401).json({ message: "Email or password is incorrect." });
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
     issueSession(res, user);
     res.json({ user: { id: user.id, email: user.email } });
   } catch (e) { next(e); }
@@ -191,21 +236,36 @@ app.post("/api/auth/sign-out", (_req, res) => { res.clearCookie("persona_session
 app.get("/api/me/profile", auth, async (req, res, next) => {
   try {
     let row = (await pool.query("SELECT handle,data,updated_at FROM profiles WHERE user_id=$1", [req.user.sub])).rows[0];
+<<<<<<< HEAD
     if (!row) row = await ensureProfile(pool, req.user.sub);
+=======
+    if (!row) {
+      const profile = { ...defaults, handle: `user${req.user.sub.slice(0, 8)}` };
+      row = (await pool.query("INSERT INTO profiles(user_id,handle,data) VALUES($1,$2,$3) RETURNING handle,data,updated_at", [req.user.sub, profile.handle, profile])).rows[0];
+    }
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
     res.json(publicProfile(row));
   } catch (e) { next(e); }
 });
 app.put("/api/me/profile", auth, async (req, res, next) => {
   try {
     const current = (await pool.query("SELECT handle,data FROM profiles WHERE user_id=$1", [req.user.sub])).rows[0];
+<<<<<<< HEAD
     const data = cleanProfile(req.body, { ...(current?.data || {}), handle: current?.handle });
+=======
+    const data = cleanProfile(req.body, current?.data || {});
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
     const result = await pool.query("UPDATE profiles SET handle=$2,data=$3,updated_at=now() WHERE user_id=$1 RETURNING handle,data,updated_at", [req.user.sub, data.handle, data]);
     res.json(publicProfile(result.rows[0]));
   } catch (e) { if (e.code === "23505") return res.status(409).json({ message: "That username is already taken." }); next(e); }
 });
 app.delete("/api/me/profile", auth, async (req, res, next) => {
   try {
+<<<<<<< HEAD
     const profile = { ...defaults, handle: randomHandle() };
+=======
+    const profile = { ...defaults, handle: `user${req.user.sub.slice(0, 8)}` };
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
     await pool.query("UPDATE profiles SET handle=$2,data=$3,updated_at=now() WHERE user_id=$1", [req.user.sub, profile.handle, profile]);
     await pool.query("DELETE FROM media_assets WHERE user_id=$1", [req.user.sub]);
     const dir = path.join(mediaRoot, req.user.sub);

@@ -6,8 +6,12 @@ import { renderProfile } from "./profile-view.js";
 import { fillEditor, readEditor, addLink, renderEditorLinks, syncMusicFields } from "./editor.js";
 
 const $ = id => document.getElementById(id);
+<<<<<<< HEAD
 const backend = new ApiBackend({ // Same origin when Express serves the page; the Render API when on GitHub Pages.
   baseUrl: location.hostname.endsWith("github.io") ? "https://persona-cs.onrender.com" : "" });
+=======
+const backend = new ApiBackend({ baseUrl: "https://persona-cs.onrender.com" });
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
 const asciiPortrait = createAsciiPortrait($("ascii-portrait"));
 const audio = new Audio();
 audio.preload = "none";
@@ -175,6 +179,7 @@ function bind() {
   $("auth-form").addEventListener("submit", async event => {
     event.preventDefault();
     const credentials = { email: $("auth-email").value.trim(), password: $("auth-password").value };
+<<<<<<< HEAD
     const submit = event.submitter;
     if (submit) submit.disabled = true;
     $("auth-message").textContent = "Working…";
@@ -198,6 +203,15 @@ function bind() {
     } finally {
       if (submit) submit.disabled = false;
     }
+=======
+    try {
+      if (authMode === "sign-up") await backend.signUp(credentials);
+      else await backend.signIn(credentials);
+      await refresh();
+      $("auth-dialog").close();
+      toast(authMode === "sign-up" ? "Account created." : "Signed in.");
+    } catch (error) { $("auth-message").textContent = error.message; }
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
   });
   $("auth-create").addEventListener("click", () => {
     authMode = authMode === "sign-in" ? "sign-up" : "sign-in";
@@ -206,9 +220,12 @@ function bind() {
     $("auth-password").autocomplete = authMode === "sign-up" ? "new-password" : "current-password";
     $("auth-message").textContent = "";
   });
+<<<<<<< HEAD
   $("handle-input").addEventListener("input", event => {
     event.target.value = event.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "");
   });
+=======
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
   initRouter(route => {
     state.route = route;
     if (route !== "home") stopAutoFlow();
@@ -391,7 +408,11 @@ try {
   await refresh();
   if (state.route === "home") startAutoFlow();
 } catch (error) {
+<<<<<<< HEAD
   $("auth-message").textContent = error.status === 401 ? "" : error.message;
+=======
+  $("auth-message").textContent = error.message || "Sign in to load your profile.";
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
   if (!$("auth-dialog").open) $("auth-dialog").showModal();
 }
 

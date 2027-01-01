@@ -14,7 +14,11 @@ CREATE TABLE IF NOT EXISTS profiles (
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+<<<<<<< HEAD
   CONSTRAINT profiles_handle_format CHECK (handle ~ '^[a-z0-9_-]{2,24}$')
+=======
+  CONSTRAINT profiles_handle_format CHECK (handle ~ '^[A-Za-z0-9_-]{2,24}$')
+>>>>>>> 89029d05fc0044b10d852fd88e4ee6420af603e1
 );
 CREATE INDEX IF NOT EXISTS profiles_data_gin_idx ON profiles USING gin (data);
 
