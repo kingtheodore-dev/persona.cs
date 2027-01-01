@@ -153,7 +153,7 @@ app.post("/api/auth/sign-up", async (req, res, next) => {
 
       const baseHandle = email.split("@")[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 14) || "persona";
       const profile = { ...defaults, handle: `${baseHandle}_${user.id.slice(0, 7)}` };await client.query("INSERT INTO public.profiles(user_id,handle,data) VALUES($1,$2,$3)", [user.id, profile.handle, profile]);await client.query("COMMIT");
-      const baseHandle = email.split("@")[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 14) || "persona";
+       baseHandle = email.split("@")[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 14) || "persona";
        profile = { ...defaults, handle: `${baseHandle}_${user.id.slice(0, 7)}` };
       await client.query("INSERT INTO public.profiles (user_id,handle,data) VALUES($1,$2,$3)", [user.id, profile.handle, profile]);
       await client.query("COMMIT"); issueSession(res, user);
