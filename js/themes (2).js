@@ -14,61 +14,6 @@ export const THEME_PRESETS = Object.freeze({
 
 const R6 = ["#ff6b81", "#ff9f45", "#ffe45c", "#6dff9c", "#4fd8ff", "#b58cff"];
 
-// :where() keeps colour tokens weak, so your own stylesheet always wins.
-const tokens = (theme, t) => `:where(:root[data-theme="${theme}"]){${t}}`;
-
-const CSS = `
-@property --r6-color{syntax:"<color>";inherits:true;initial-value:${R6[0]}}
-:root[data-theme="r6"]:root{--accent:var(--r6-color);--accentText:#0b0b12;
-  --line:color-mix(in srgb,var(--r6-color) 45%,transparent);
-  --glow:color-mix(in srgb,var(--r6-color) 38%,transparent);animation:r6-cycle 12s linear infinite}
-@keyframes r6-cycle{${R6.map((c, i) => `${(i * 100 / 6).toFixed(2)}%{--r6-color:${c}}`).join("")}100%{--r6-color:${R6[0]}}}
-${tokens("spooky", "--bg:#0a0706;--card:rgba(24,16,12,.94);--raised:#2c1c11;--line:rgba(255,138,31,.28);--text:#f5e9de;--muted:#b99b89;--accent:#ff8a1f;--accentText:#160b02;--glow:rgba(255,122,20,.2)")}
-${tokens("baby-whale", "--bg:#120a2b;--card:rgba(29,18,62,.88);--raised:#31205e;--line:rgba(232,167,255,.25);--text:#fbefff;--muted:#c4b0e6;--accent:#ff9be2;--accentText:#23103a;--glow:rgba(255,92,205,.22)")}
-${tokens("cherry-blossom", "--bg:#fff3f7;--card:rgba(255,251,253,.92);--raised:#ffe3ed;--line:rgba(190,90,135,.18);--text:#4f2a3d;--muted:#8d5f76;--accent:#c94f7f;--accentText:#fff;--glow:rgba(233,138,176,.2)")}
-${tokens("ari", "--bg:#080304;--card:rgba(22,8,10,.93);--raised:#2b0f13;--line:rgba(255,64,78,.26);--text:#ffeeec;--muted:#bf9a9b;--accent:#ff4d57;--accentText:#170204;--glow:rgba(225,20,45,.26)")}
-
-.theme-atmosphere{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.theme-atmosphere>*{position:absolute;left:var(--x);top:var(--y);width:var(--size);animation-delay:var(--delay)}
-.theme-atmosphere svg{display:block;height:auto}
-
-.r6-orb{height:var(--size);border-radius:50%;background:radial-gradient(circle,var(--c),transparent 68%);opacity:.3;mix-blend-mode:screen;animation:atmo-float 9s ease-in-out infinite alternate}
-.r6-spark{height:var(--size);border-radius:50%;background:var(--r6-color);box-shadow:0 0 12px 2px var(--r6-color);animation:atmo-rise 6s linear infinite}
-
-.spooky-pumpkin{opacity:.42;filter:drop-shadow(0 0 14px #ff7a14);animation:pumpkin-glow 3s ease-in-out infinite alternate}
-.spooky-skull{opacity:.16;animation:atmo-float 8s ease-in-out infinite alternate}
-.spooky-spider{opacity:.55;color:#ff8a1f;animation:spider-drop 7s ease-in-out infinite alternate}
-.spooky-ghost{opacity:0;animation:ghost-fly 18s linear infinite}
-
-.whale-nebula{height:var(--size);border-radius:50%;background:radial-gradient(ellipse,var(--c),transparent 68%);opacity:.34;filter:blur(24px);animation:nebula-swirl 22s ease-in-out infinite alternate}
-.whale-star{height:var(--size);border-radius:50%;background:#fff;box-shadow:0 0 8px 1px #ffb8ec;animation:atmo-twinkle 3s ease-in-out infinite}
-.theme-atmosphere>.dipper-art{left:auto;right:12px;top:84px;width:min(38vw,230px);color:#dcecff;opacity:.7;filter:drop-shadow(0 0 6px #8bdcff)}
-.baby-whale-art{position:fixed;left:8px;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:clamp(96px,22vw,210px);z-index:2;opacity:.82;pointer-events:none;color:#b99bff;filter:drop-shadow(0 0 14px #ff75d299);animation:whale-swim 6s ease-in-out infinite alternate}
-
-.blossom-petal{height:calc(var(--size)*.75);border-radius:100% 0 100% 40%;background:linear-gradient(135deg,#fff,#f59ac0);opacity:.8;animation:atmo-fall 11s linear infinite}
-.blossom-strawberry,.blossom-cupcake{opacity:.62;animation:atmo-fall 17s linear infinite}
-
-.ari-ring{height:var(--size);border:1px solid #ff3344;border-radius:50%;opacity:0;animation:ari-ring 10s ease-out infinite}
-.theme-atmosphere>.ari-wave{left:0;top:auto;bottom:0;width:200%;height:26vh;opacity:.35;animation:ari-wave 16s linear infinite}
-.ari-ember{height:var(--size);border-radius:50%;background:#ff5a62;box-shadow:0 0 10px 2px #d6122c;animation:atmo-rise 9s linear infinite}
-
-@keyframes atmo-float{to{transform:translate(18px,-26px) rotate(7deg)}}
-@keyframes atmo-rise{from{transform:translateY(20vh);opacity:0}20%{opacity:.8}to{transform:translateY(-60vh);opacity:0}}
-@keyframes atmo-fall{from{transform:translate(0,calc(-1 * var(--y) - 60px)) rotate(0)}to{transform:translate(50px,calc(110vh - var(--y))) rotate(320deg)}}
-@keyframes atmo-twinkle{0%,100%{opacity:.2;transform:scale(.7)}50%{opacity:1;transform:scale(1.3)}}
-@keyframes pumpkin-glow{to{opacity:.65;filter:drop-shadow(0 0 24px #ff9a2e)}}
-@keyframes spider-drop{to{transform:translateY(70px)}}
-@keyframes ghost-fly{0%{transform:translate(-30vw,0);opacity:0}15%,85%{opacity:.34}50%{transform:translate(45vw,-40px)}100%{transform:translate(120vw,10px);opacity:0}}
-@keyframes nebula-swirl{to{transform:translate(12vw,-6vh) rotate(140deg) scale(1.35);filter:blur(30px) hue-rotate(55deg)}}
-@keyframes whale-swim{to{transform:translate(12px,-18px) rotate(-5deg)}}
-@keyframes ari-ring{0%{transform:scale(.3);opacity:0}20%{opacity:.35}100%{transform:scale(1.7);opacity:0}}
-@keyframes ari-wave{to{transform:translateX(-50%)}}
-
-@media (prefers-reduced-motion:reduce){
-  :root[data-theme="r6"]:root,.theme-atmosphere>*,.baby-whale-art{animation:none!important}
-  .r6-spark,.spooky-ghost,.blossom-petal,.ari-ember{display:none}
-}`;
-
 const ART = {
   pumpkin: '<svg viewBox="0 0 64 56"><path d="M29 12q0-9 9-10l2 4q-5 1-5 6Z" fill="#5c7a2a"/><ellipse cx="32" cy="33" rx="30" ry="21" fill="#f5790f"/><path d="M22 14q-12 19 0 38M42 14q12 19 0 38" fill="none" stroke="#b94f05" stroke-width="2"/><path d="m15 29 7-9 6 10Zm21 1 6-10 7 9ZM14 38q18 7 36 0-6 13-18 13T14 38Z" fill="#ffd45a"/></svg>',
   skull: '<svg viewBox="0 0 48 52"><path d="M24 2C11 2 3 11 3 23q0 9 8 13v10h26V36q8-4 8-13C45 11 37 2 24 2Z" fill="#f5e9de"/><g fill="#0a0706"><circle cx="15" cy="24" r="6"/><circle cx="33" cy="24" r="6"/><path d="m24 29-4 7h8ZM18 40h2v6h-2Zm10 0h2v6h-2Z"/></g></svg>',
@@ -177,12 +122,6 @@ export function applyTheme(value, { ownerProfile = false } = {}) {
 export function themePalette(value) { return THEME_PRESETS[resolveTheme(value)].palette; }
 
 export function mountAtmosphere(theme) {
-  if (!document.getElementById("theme-atmosphere-css")) {
-    const style = document.createElement("style");
-    style.id = "theme-atmosphere-css";
-    style.textContent = CSS;
-    document.head.append(style);
-  }
   if (!atmosphere) {
     atmosphere = document.createElement("div");
     atmosphere.className = "theme-atmosphere";
