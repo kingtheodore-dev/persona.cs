@@ -43,8 +43,9 @@ main{padding-top:19px}.route{display:none;flex-direction:column;gap:24px}.route.
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.avatar,.identity-copy,.bio,.profile-card .stats,.profile-card .actions{opacity:1!important;transform:none!important}}
 
 /* ASCII portrait stage: clean canvas-only assembly. */
-.portrait-stage{position:relative;width:min(100%,510px);aspect-ratio:1/2.2;isolation:isolate;overflow:hidden;background:#020202!important;border-radius:2px;touch-action:pan-y}
-.portrait-stage #ascii-portrait{position:relative;z-index:1;width:100%;height:100%;aspect-ratio:auto;background:#020202!important;filter:none}
+/* Keep the ASCII stage black before image decode, on resize, and during observer pauses. */
+.portrait-stage{position:relative;width:min(100%,510px);aspect-ratio:1/2.2;isolation:isolate;overflow:hidden;background:#000!important;border-radius:2px;touch-action:pan-y}
+.portrait-stage #ascii-portrait{display:block;position:relative;z-index:1;width:100%;height:100%;aspect-ratio:auto;background:#000!important;filter:none;opacity:1}
 /* Theme-aware media picker: native file input remains accessible and gallery-compatible. */
 .upload-picker{display:block;position:relative;margin-top:8px}
 .upload-native{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
