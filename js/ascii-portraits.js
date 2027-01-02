@@ -4,7 +4,7 @@ import { themePalette } from "./themes.js";
 export function createAsciiPortraitManager(canvas, { interval = 3600 } = {}) {
   const renderer = createAsciiPortrait(canvas);
   let images = [], index = 0, timer = 0, destroyed = false, theme = "obsidian";
-  const safeInterval = Math.max(3000, Math.min(8000, Number(interval) || 3600));
+  const safeInterval = Math.max(7000, Math.min(8000, Number(interval) || 3600));
 
   function show(nextIndex, animate = true) {
     if (destroyed || !images.length) return;

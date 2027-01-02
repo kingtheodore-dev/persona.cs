@@ -1,8 +1,8 @@
 const DENSITY = " .'`^,:;Il!i~+_-?][}{1)(|\\/*tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
 const ASSEMBLY_MS = 680;
-const TRANSITION_MS = 1280;
-const MIN_COLUMNS = 96;
-const MAX_COLUMNS = 176;
+const TRANSITION_MS = 2280;
+const MIN_COLUMNS = 200;
+const MAX_COLUMNS = 2000;
 
 export function createAsciiPortrait(canvas, onComplete = () => {}) {
   const context = canvas?.getContext("2d", { alpha: true });
