@@ -1,371 +1,329 @@
-const DENSITY = " .,:;irsXA253hMHGS#9B&@";
-const ASSEMBLY_MS = 620;
-const TRANSITION_MS = 1850;
-const MIN_COLUMNS = 132;
-const MAX_COLUMNS = 176;
-const BLACK = "#000000";
+// ASCII portrait: assemble -> hold (alive) -> ripple -> morph to next.
+// Same public API as before, plus optional setImages([a, b, c]).
+const FORM_MS = 2200, HOLD_MS = 6000, RIPPLE_MS = 1300, TOUCH_GRACE_MS = 2000;
+const CELL_CSS = 4.3, ASPECT = 2.2, LEVELS = 40;
+const RAMP = " .`':-,;~+=*ir!lxsvczjtuneoaXYZUJCLQ0OmwqpdbkhAGKHM#W8&%B@";
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = t => t * t * t * (t * (t * 6 - 15) + 10);
 
 export function createAsciiPortrait(canvas, onComplete = () => {}) {
-  const context = canvas?.getContext("2d", { alpha: false });
-  if (!canvas || !context) return { setImage() {}, destroy() {} };
+  const ctx = canvas?.getContext("2d", { alpha: false });
+  if (!ctx) return { setImage() {}, setImages() {}, setRippleEnabled() {}, setPalette() {}, destroy() {} };
 
-  let image = null;
-  let cells = [];
-  let columns = 0;
-  let rows = 0;
-  let raf = 0;
-  let visible = true;
-  let startedAt = 0;
-  let elapsedBeforePause = 0;
-  let lastPaint = 0;
-  let dpr = 1;
-  let completed = false;
-  let ripples = [];
-  let rippleEnabled = true;
-  let transitionStartedAt = 0;
-  let transitionActive = false;
-  let palette = ["#f1f1f5", "#c9c9d2", "#ffffff"];
-  let previousFrame = null;
+  const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const atlas = document.createElement("canvas");
+  const toneCanvas = document.createElement("canvas");
+  const images = new Map();
 
-  const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  let reducedMotion = Boolean(reducedMotionQuery?.matches);
-  const sample = document.createElement("canvas");
-  const sampleContext = sample.getContext("2d", { willReadFrequently: true });
-  const transitionCanvas = document.createElement("canvas");
-  const transitionContext = transitionCanvas.getContext("2d");
+  let cols = 0, rows = 0, cw = 0, ch = 0, sw = 0, sh = 0, dpr = 1, width = 0;
+  let from, to, now, noise, current = null, upcoming = null, pending = null;
+  let playlist = [], phase = "idle", t = 0, clock = 0, lastTouch = -1e9;
+  let waves = [], raf = 0, last = 0, lastPaint = 0, visible = true, rippleOn = true, token = 0, dead = false;
 
-  // Establish black before an image is selected or decoded. alpha:false also
-  // prevents the page behind the canvas from flashing through during resize.
-  canvas.style.backgroundColor = BLACK;
-  context.fillStyle = BLACK;
-  context.fillRect(0, 0, canvas.width || 1, canvas.height || 1);
-
-  const observer = "IntersectionObserver" in window
-    ? new IntersectionObserver(entries => {
-        visible = Boolean(entries[0]?.isIntersecting);
-        if (visible) start();
-        else stop();
-      }, { rootMargin: "180px" })
-    : null;
-  observer?.observe(canvas);
-
-  const clamp = value => Math.max(0, Math.min(1, value));
-  const smoothstep = (edge0, edge1, value) => {
-    const t = clamp((value - edge0) / (edge1 - edge0));
-    return t * t * (3 - 2 * t);
-  };
-
-  function parseColor(value) {
-    const hex = String(value || "#ffffff").replace("#", "");
-    const normalized = hex.length === 3 ? hex.split("").map(char => char + char).join("") : hex;
-    return [0, 2, 4].map(index => parseInt(normalized.slice(index, index + 2), 16) || 0);
+  function load(src) {
+    if (!images.has(src)) {
+      images.set(src, new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.decoding = "async";
+        img.onload = () => resolve(img);
+        img.onerror = () => { images.delete(src); reject(); };
+        img.src = src;
+      }));
+    }
+    return images.get(src);
   }
 
-  function mixColor(first, second, amount) {
-    const t = clamp(amount);
-    const a = parseColor(first);
-    const b = parseColor(second);
-    return `rgb(${a.map((value, index) => Math.round(value + (b[index] - value) * t)).join(" ")})`;
-  }
-
-  // Palette order is shadow -> midtone -> highlight.
-  function colorFor(luminance) {
-    const stops = palette.length >= 3
-      ? palette
-      : [palette[0] || "#eeeeee", palette[1] || palette[0] || "#eeeeee", palette[2] || palette[palette.length - 1] || "#ffffff"];
-    if (luminance < 0.52) return mixColor(stops[0], stops[1], smoothstep(0.035, 0.52, luminance));
-    return mixColor(stops[1], stops[2], smoothstep(0.52, 0.98, luminance));
-  }
-
-  function clearBlack() {
-    context.globalAlpha = 1;
-    context.globalCompositeOperation = "source-over";
-    context.fillStyle = BLACK;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-  }
-
-  function prepare() {
-    if (!image?.naturalWidth) return;
-    const cssWidth = Math.max(280, canvas.clientWidth || 360);
-    const cssHeight = cssWidth * 2.2;
-    dpr = Math.min(window.devicePixelRatio || 1, 1.65);
-    canvas.width = Math.round(cssWidth * dpr);
-    canvas.height = Math.round(cssHeight * dpr);
-    canvas.style.backgroundColor = BLACK;
-
-    columns = Math.max(MIN_COLUMNS, Math.min(MAX_COLUMNS, Math.round(cssWidth / 3.35)));
-    rows = Math.round(columns * 2.2);
-    sample.width = columns;
-    sample.height = rows;
-
-    const sourceRatio = image.naturalWidth / image.naturalHeight;
-    const targetRatio = 1 / 2.2;
-    let sx = 0, sy = 0, sw = image.naturalWidth, sh = image.naturalHeight;
-    if (sourceRatio > targetRatio) {
-      sw = image.naturalHeight * targetRatio;
-      sx = (image.naturalWidth - sw) / 2;
-    } else {
-      sh = image.naturalWidth / targetRatio;
-      sy = (image.naturalHeight - sh) / 2;
+  // Turn a photo into a 0..1 brightness grid with a full black-to-white range.
+  function toTones(img) {
+    const c = document.createElement("canvas");
+    c.width = cols; c.height = rows;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    const W = cols * cw, H = rows * ch, iw = img.naturalWidth, ih = img.naturalHeight;
+    // Fill the frame, but never crop more than a modest amount.
+    const s = Math.min(Math.max(W / iw, H / ih), Math.min(W / iw, H / ih) * 1.4);
+    const dw = iw * s / cw, dh = ih * s / ch;
+    g.drawImage(img, (cols - dw) / 2, (rows - dh) * 0.45, dw, dh);
+    const d = g.getImageData(0, 0, cols, rows).data, n = cols * rows;
+    const lum = new Float32Array(n), bg = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      lum[i] = (d[i*4] * .2126 + d[i*4+1] * .7152 + d[i*4+2] * .0722) / 255 * (d[i*4+3] / 255);
     }
 
-    sampleContext.clearRect(0, 0, columns, rows);
-    sampleContext.drawImage(image, sx, sy, sw, sh, 0, 0, columns, rows);
-    const rgba = sampleContext.getImageData(0, 0, columns, rows).data;
-    cells = [];
-
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < columns; x++) {
-        const offset = (y * columns + x) * 4;
-        const alpha = rgba[offset + 3] / 255;
-        if (alpha < 0.035) continue;
-
-        const rawLuminance = (rgba[offset] * 0.2126 + rgba[offset + 1] * 0.7152 + rgba[offset + 2] * 0.0722) / 255;
-        // Preserve black as empty space; lift shadow detail gently and leave
-        // more tonal room in the midrange where facial features live.
-        const luminance = clamp((rawLuminance - 0.025) / 0.94);
-        const tonal = Math.pow(luminance, 0.82);
-        if (tonal < 0.035) continue;
-
-        const level = Math.max(1, Math.min(DENSITY.length - 1, Math.round(tonal * (DENSITY.length - 1))));
-        cells.push({ x, y, luminance, tonal, level });
+    // Remove a plain studio/white backdrop by flooding in from the photo's edges.
+    const x0 = Math.max(0, Math.ceil((cols - dw) / 2)), x1 = Math.min(cols - 1, Math.floor((cols + dw) / 2) - 1);
+    const y0 = Math.max(0, Math.ceil((rows - dh) * .45)), y1 = Math.min(rows - 1, Math.floor((rows - dh) * .45 + dh) - 1);
+    const edge = [];
+    for (let x = x0; x <= x1; x++) edge.push(y0 * cols + x);
+    for (let y = y0; y <= y1; y++) edge.push(y * cols + x0, y * cols + x1);
+    const mean = edge.reduce((a, i) => a + lum[i], 0) / edge.length;
+    const dev = Math.sqrt(edge.reduce((a, i) => a + (lum[i] - mean) ** 2, 0) / edge.length);
+    if (dev < .08 && mean > .2) {
+      const stack = edge.slice();
+      while (stack.length) {
+        const i = stack.pop();
+        if (bg[i] || Math.abs(lum[i] - mean) > .11) continue;
+        bg[i] = 1;
+        const x = i % cols;
+        if (x > x0) stack.push(i - 1);
+        if (x < x1) stack.push(i + 1);
+        if (i - cols >= y0 * cols) stack.push(i - cols);
+        if (i + cols < (y1 + 1) * cols) stack.push(i + cols);
       }
     }
 
-    transitionCanvas.width = canvas.width;
-    transitionCanvas.height = canvas.height;
-    startedAt = 0;
-    elapsedBeforePause = 0;
-    lastPaint = 0;
-    completed = false;
-    ripples = [];
-    if (reducedMotion) {
-      transitionActive = false;
-      paint(ASSEMBLY_MS + 1, performance.now());
-      completed = true;
-      onComplete();
-    } else {
+    const sorted = [];
+    for (let i = 0; i < n; i++) if (!bg[i] && d[i*4+3] > 20) sorted.push(lum[i]);
+    sorted.sort((a, b) => a - b);
+    const lo = sorted[Math.floor(sorted.length * .02)] || 0;
+    const hi = sorted[Math.floor(sorted.length * .98)] || 1;
+    const norm = lum.map((v, i) => bg[i] ? 0 : clamp((v - lo) / Math.max(.12, hi - lo)));
+
+    const out = new Float32Array(n);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const i = y * cols + x;
+      if (bg[i] || d[i*4+3] < 20) continue;
+      let sum = 0;
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+        sum += norm[clamp(y + b, 0, rows - 1) * cols + clamp(x + a, 0, cols - 1)];
+      }
+      const sharp = clamp(norm[i] + (norm[i] - sum / 25) * .9); // local contrast
+      const fade = clamp(Math.min(x, cols - 1 - x, y, rows - 1 - y) / (cols * .07));
+      out[i] = Math.pow(sharp, 1.25) * fade;
+    }
+    return out;
+  }
+
+  // Pre-draw every glyph once; copying sprites is far faster than fillText.
+  function buildAtlas() {
+    sw = Math.ceil(cw * 1.5); sh = Math.ceil(ch * 1.3);
+    atlas.width = sw * LEVELS; atlas.height = sh * 3;
+    const g = atlas.getContext("2d");
+    g.font = `700 ${ch * 1.15}px ui-monospace, Menlo, Consolas, monospace`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    for (let l = 1; l < LEVELS; l++) {
+      const k = l / (LEVELS - 1), gray = Math.round(38 + 217 * k);
+      g.fillStyle = `rgb(${gray},${gray},${gray})`;
+      for (let v = 0; v < 3; v++) {
+        const at = clamp(Math.round(k * (RAMP.length - 1)) + (v - 1) * 2, 1, RAMP.length - 1);
+        g.fillText(RAMP[at], l * sw + sw / 2, v * sh + sh / 2);
+      }
+    }
+  }
+
+  function resize() {
+    const w = canvas.clientWidth || 360;
+    if (Math.abs(w - width) < 3) return false; // ignores mobile toolbar resizes
+    width = w;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(w * ASPECT * dpr);
+    cols = Math.round(clamp(w / CELL_CSS, 78, 118));
+    cw = canvas.width / cols;
+    rows = Math.round(canvas.height / (cw * 1.5));
+    ch = canvas.height / rows;
+    toneCanvas.width = cols; toneCanvas.height = rows;
+    const n = cols * rows;
+    from = new Float32Array(n); to = new Float32Array(n); now = new Float32Array(n);
+    noise = Float32Array.from({ length: n }, Math.random);
+    buildAtlas();
+    return true;
+  }
+
+  async function show(src) {
+    const mine = ++token;
+    try {
+      const img = await load(src);
+      if (mine !== token || dead) return;
+      const tones = toTones(img);
+      from.set(now); to.set(tones);
+      current = src; upcoming = null; waves = [];
+      phase = motion?.matches ? "hold" : "form";
+      t = 0;
+      if (motion?.matches) { now.set(to); paint(); onComplete(); }
       start();
+    } catch {
+      playlist = playlist.filter(s => s !== src);
+      if (phase === "ripple") { phase = "hold"; t = 0; }
+      upcoming = null;
     }
   }
 
-  function paint(elapsed = ASSEMBLY_MS + 1, timestamp = performance.now()) {
-    if (!cells.length) {
-      clearBlack();
-      return;
+  function nextSource() {
+    if (pending) return pending;
+    if (playlist.length > 1) return playlist[(playlist.indexOf(current) + 1) % playlist.length];
+    return current;
+  }
+
+  function update(dt) {
+    clock += dt; t += dt;
+    waves = waves.filter(w => clock - w.born < 2600);
+    if (phase === "form") {
+      const p = t / FORM_MS;
+      for (let i = 0; i < now.length; i++) {
+        const k = ease(clamp((p - noise[i] * .18 - delay(i) * .42) / .4));
+        now[i] = from[i] + (to[i] - from[i]) * k;
+      }
+      if (p >= 1) { now.set(to); phase = "hold"; t = 0; onComplete(); }
+    } else if (phase === "hold" && t > HOLD_MS && clock - lastTouch > TOUCH_GRACE_MS) {
+      upcoming = nextSource();
+      if (upcoming === current && (motion?.matches || !rippleOn)) { t = 0; return; }
+      pending = null;
+      load(upcoming).catch(() => {});
+      if (motion?.matches || !rippleOn) { phase = "loading"; show(upcoming); return; }
+      addWave(canvas.width / 2, canvas.height * .42, 1.5);
+      phase = "ripple"; t = 0;
+    } else if (phase === "ripple" && t > RIPPLE_MS) {
+      phase = "loading";
+      show(upcoming);
     }
+  }
 
-    clearBlack();
-    const width = canvas.width;
-    const height = canvas.height;
-    const cellWidth = width / columns;
-    const cellHeight = height / rows;
-    const fontSize = cellHeight * 1.42;
-    context.font = `${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-    context.textBaseline = "middle";
-    context.textAlign = "center";
+  // 0 at the centre of the face, 1 at the far corners: morphs travel outward.
+  function delay(i) {
+    const x = (i % cols + .5) * cw - canvas.width / 2;
+    const y = (Math.floor(i / cols) + .5) * ch - canvas.height * .42;
+    return Math.hypot(x, y) / Math.hypot(canvas.width / 2, canvas.height * .58);
+  }
 
-    const assembling = elapsed < ASSEMBLY_MS;
-    for (const cell of cells) {
-      const reveal = reducedMotion ? 1 : smoothstep(0, ASSEMBLY_MS, elapsed);
-      const centerX = (cell.x + 0.5) * cellWidth;
-      const centerY = (cell.y + 0.5) * cellHeight;
-      let rippleTone = 0;
+  function paint() {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Ripple only modulates tone/opacity in a narrow, damped wavefront.
-      // It never moves cells or changes their underlying glyph index.
-      if (!reducedMotion && completed && rippleEnabled && ripples.length) {
-        for (const wave of ripples) {
-          const distance = Math.hypot(centerX - wave.x, centerY - wave.y);
-          const front = distance - wave.age * 285;
-          const envelope = Math.exp(-Math.pow(front / 54, 2)) * Math.exp(-wave.age * 1.65);
-          rippleTone = Math.max(rippleTone, envelope * 0.12);
+    // Soft tonal layer under the glyphs gives real gradients and volume.
+    const tg = toneCanvas.getContext("2d");
+    const pixels = tg.createImageData(cols, rows);
+    for (let i = 0; i < now.length; i++) {
+      pixels.data.set([255, 255, 255, now[i] * now[i] * 255], i * 4);
+    }
+    tg.putImageData(pixels, 0, 0);
+    ctx.globalAlpha = .2;
+    ctx.drawImage(toneCanvas, 0, 0, canvas.width, canvas.height);
+
+    const still = motion?.matches;
+    const morph = phase === "form" ? t / FORM_MS : -1;
+    const breath = still ? 1 : .96 + .04 * Math.sin(clock / 900);
+    const sweep = (clock % 4200) / 4200 * 1.4 - .2;
+
+    for (let i = 0; i < now.length; i++) {
+      const x = i % cols, y = (i / cols) | 0;
+      let px = (x + .5) * cw, py = (y + .5) * ch, v = now[i] * breath, variant = 1;
+
+      if (!still) {
+        // A few characters keep changing, and a faint light passes over.
+        const tick = Math.floor(clock / 160 + noise[i] * 40);
+        if ((tick + i * 7) % 23 === 0) variant = (tick % 2) * 2;
+        v += Math.max(0, 1 - Math.abs(y / rows - sweep) * 14) * v * .18;
+
+        if (morph >= 0) {
+          const q = clamp((morph - noise[i] * .18 - delay(i) * .42) / .4);
+          const swirl = Math.sin(q * Math.PI);
+          px += Math.cos(noise[i] * 6.283 + q * 3) * swirl * cw * 5;
+          py += Math.sin(noise[i] * 6.283 + q * 3) * swirl * ch * 3;
+          if (swirl > .2) variant = tick % 3;
+          v += swirl * Math.max(from[i], to[i]) * .25;
+        }
+
+        for (const w of waves) {
+          const age = (clock - w.born) / 1000;
+          const dx = px - w.x, dy = py - w.y, dist = Math.hypot(dx, dy) || 1;
+          const front = (dist - age * 420 * dpr) / (34 * dpr);
+          if (front < -3 || front > 3) continue;
+          const amp = Math.exp(-front * front * .6) * Math.exp(-age * 1.1) * w.power;
+          const push = Math.sin(front * 2.2) * amp * 9 * dpr;
+          px += dx / dist * push; py += dy / dist * push;
+          v += amp * (v * .7 + .16);
         }
       }
 
-      const glyph = DENSITY[cell.level];
-      const assembleAlpha = assembling ? reveal : 1;
-      const alpha = clamp((0.68 + cell.tonal * 0.28 + rippleTone) * assembleAlpha);
-      context.globalAlpha = alpha;
-      context.fillStyle = colorFor(clamp(cell.luminance + rippleTone * 0.22));
-      context.fillText(glyph, centerX, centerY);
-    }
-    context.globalAlpha = 1;
-
-    // Reveal the next portrait beneath the previous one with a soft circular
-    // waterline. The old frame fades away; neither portrait is displaced.
-    if (transitionActive && previousFrame) {
-      const progress = clamp((timestamp - transitionStartedAt) / TRANSITION_MS);
-      if (progress >= 1) {
-        transitionActive = false;
-        previousFrame = null;
-      } else {
-        transitionContext.globalCompositeOperation = "source-over";
-        transitionContext.clearRect(0, 0, width, height);
-        transitionContext.drawImage(previousFrame, 0, 0, width, height);
-
-        const maxRadius = Math.hypot(width, height) * 0.62;
-        const radius = progress * maxRadius;
-        const feather = 38 * dpr;
-        const mask = transitionContext.createRadialGradient(
-          width / 2, height / 2, Math.max(0, radius - feather),
-          width / 2, height / 2, radius + feather
-        );
-        mask.addColorStop(0, "rgba(0,0,0,1)");
-        mask.addColorStop(0.78, "rgba(0,0,0,.96)");
-        mask.addColorStop(1, "rgba(0,0,0,0)");
-        transitionContext.globalCompositeOperation = "destination-out";
-        transitionContext.fillStyle = mask;
-        transitionContext.fillRect(0, 0, width, height);
-        transitionContext.globalCompositeOperation = "source-over";
-        context.drawImage(transitionCanvas, 0, 0);
-      }
+      const level = Math.round(clamp(v) * (LEVELS - 1));
+      if (level < 2) continue;
+      ctx.globalAlpha = 1;
+      ctx.drawImage(atlas, level * sw, variant * sh, sw, sh, px - sw / 2, py - sh / 2, sw, sh);
     }
   }
 
-  function animate(timestamp) {
-    if (!visible || !cells.length) {
-      raf = 0;
-      return;
-    }
-    if (!startedAt) startedAt = timestamp - elapsedBeforePause;
-    if (timestamp - lastPaint >= 32) {
-      lastPaint = timestamp;
-      const elapsed = timestamp - startedAt;
-      paint(elapsed, timestamp);
-      if (!completed && elapsed >= ASSEMBLY_MS) {
-        completed = true;
-        onComplete();
-      }
-      if (ripples.length) {
-        for (let index = ripples.length - 1; index >= 0; index--) {
-          ripples[index].age += 0.032;
-          if (ripples[index].age > 1.9) ripples.splice(index, 1);
-        }
-      }
-      if (transitionActive && timestamp - transitionStartedAt >= TRANSITION_MS) {
-        transitionActive = false;
-        previousFrame = null;
-      }
-    }
-    if (!reducedMotion && (!completed || transitionActive || ripples.length)) {
-      raf = requestAnimationFrame(animate);
-    } else {
-      raf = 0;
-    }
-  }
-
-  function start() {
-    if (!cells.length || !visible || raf || reducedMotion) return;
-    raf = requestAnimationFrame(animate);
-  }
-
-  function stop() {
-    if (raf) cancelAnimationFrame(raf);
+  function frame(time) {
     raf = 0;
-    // Preserve elapsed reveal time while offscreen; resume without restarting.
-    if (startedAt) {
-      elapsedBeforePause += performance.now() - startedAt;
-      startedAt = 0;
-    }
-  }
-
-  function onPortraitPointer(event) {
-    if (!completed || !rippleEnabled || reducedMotion) return;
-    const rect = canvas.getBoundingClientRect();
-    ripples.push({
-      x: (event.clientX - rect.left) * dpr,
-      y: (event.clientY - rect.top) * dpr,
-      age: 0
-    });
-    if (ripples.length > 2) ripples.shift();
+    if (!visible || dead || phase === "idle") return;
+    const dt = last ? Math.min(50, time - last) : 16;
+    last = time;
+    update(dt);
+    const busy = phase === "form" || phase === "ripple" || waves.length;
+    if (!motion?.matches && (busy || time - lastPaint > 40)) { lastPaint = time; paint(); }
     start();
   }
 
-  function setImage(source) {
-    const hasCurrentPortrait = Boolean(cells.length && completed && canvas.width && canvas.height);
-    if (hasCurrentPortrait && !reducedMotion) {
-      previousFrame = document.createElement("canvas");
-      previousFrame.width = canvas.width;
-      previousFrame.height = canvas.height;
-      previousFrame.getContext("2d").drawImage(canvas, 0, 0);
-      transitionStartedAt = performance.now();
-      transitionActive = true;
-    } else {
-      previousFrame = null;
-      transitionActive = false;
-    }
+  function start() { if (!raf && visible && !dead && phase !== "idle") raf = requestAnimationFrame(frame); }
+  function stop() { cancelAnimationFrame(raf); raf = 0; last = 0; }
 
-    stop();
-    elapsedBeforePause = 0;
-    image = null;
-    cells = [];
-    completed = false;
-    ripples = [];
-    clearBlack();
-    if (previousFrame) context.drawImage(previousFrame, 0, 0, canvas.width, canvas.height);
-    if (!source) {
-      previousFrame = null;
-      transitionActive = false;
-      return;
-    }
-
-    const next = new Image();
-    next.crossOrigin = "anonymous";
-    next.onload = () => {
-      image = next;
-      prepare();
-    };
-    next.onerror = () => {
-      image = null;
-      cells = [];
-      previousFrame = null;
-      transitionActive = false;
-      clearBlack();
-    };
-    next.src = source;
+  function addWave(x, y, power) {
+    waves.push({ x, y, power, born: clock });
+    if (waves.length > 5) waves.shift();
   }
 
-  function onMotionPreferenceChange(event) {
-    reducedMotion = event.matches;
-    ripples = [];
-    if (reducedMotion) {
-      stop();
-      transitionActive = false;
-      previousFrame = null;
-      if (cells.length) {
-        paint(ASSEMBLY_MS + 1, performance.now());
-        completed = true;
-        onComplete();
-      } else {
-        clearBlack();
-      }
-    } else {
-      startedAt = 0;
-      start();
+  let lastDrag = 0;
+  function onPointer(event) {
+    if (!rippleOn || motion?.matches || phase === "idle") return;
+    if (event.type === "pointermove" && clock - lastDrag < 110) return;
+    lastDrag = lastTouch = clock;
+    const r = canvas.getBoundingClientRect();
+    addWave((event.clientX - r.left) * canvas.width / r.width,
+      (event.clientY - r.top) * canvas.height / r.height,
+      event.type === "pointerdown" ? 1.2 : .6);
+  }
+
+  function setImages(list) {
+    playlist = [...new Set((list || []).filter(Boolean))].slice(0, 3);
+    playlist.forEach(src => load(src).catch(() => {}));
+    if (!playlist.length) {
+      token++; stop(); phase = "idle"; current = pending = upcoming = null;
+      now.fill(0); paint();
+    } else if (!current) {
+      show(playlist[0]);
+    } else if (!playlist.includes(current)) {
+      pending = playlist[0];
     }
   }
 
-  reducedMotionQuery?.addEventListener?.("change", onMotionPreferenceChange);
-  canvas.addEventListener("pointerdown", onPortraitPointer, { passive: true });
-  window.addEventListener("resize", prepare, { passive: true });
+  const onResize = () => {
+    const old = current;
+    if (!resize() || !old) return;
+    phase = "loading";
+    show(old);
+  };
+
+  resize();
+  paint();
+  const io = "IntersectionObserver" in window && new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting;
+    visible ? start() : stop();
+  });
+  io && io.observe(canvas);
+  const ro = "ResizeObserver" in window && new ResizeObserver(onResize);
+  ro && ro.observe(canvas);
+  canvas.addEventListener("pointerdown", onPointer, { passive: true });
+  canvas.addEventListener("pointermove", onPointer, { passive: true });
 
   return {
-    setImage,
-    setRippleEnabled(value) {
-      rippleEnabled = Boolean(value);
-      if (!rippleEnabled) ripples = [];
+    setImage(source) {
+      if (!source || Array.isArray(source)) return setImages(source || []);
+      if (playlist.includes(source) && playlist.length > 1) return;
+      playlist = [source];
+      if (!current) return void show(source);
+      pending = source === current ? null : source;
+      load(source).catch(() => {});
     },
-    setPalette(value) {
-      if (Array.isArray(value) && value.length) palette = value.slice(0, 3);
-    },
+    setImages,
+    setRippleEnabled(value) { rippleOn = Boolean(value); if (!rippleOn) waves = []; },
+    setPalette() {}, // kept so existing calls work; the portrait is always white on black
     destroy() {
-      stop();
-      observer?.disconnect();
-      window.removeEventListener("resize", prepare);
-      canvas.removeEventListener("pointerdown", onPortraitPointer);
-      reducedMotionQuery?.removeEventListener?.("change", onMotionPreferenceChange);
-      previousFrame = null;
+      dead = true; stop();
+      io && io.disconnect(); ro && ro.disconnect();
+      canvas.removeEventListener("pointerdown", onPointer);
+      canvas.removeEventListener("pointermove", onPointer);
     }
   };
 }
