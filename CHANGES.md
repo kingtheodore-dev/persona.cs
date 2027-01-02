@@ -38,17 +38,7 @@ This is a server-ready starter, not a fully hardened public service. Before laun
 - Added `js/themes.js` as the dedicated theme registry and application module. Existing themes remain, with Baby Whale, Aurora Dream, and Cherry Blossom added.
 - Baby Whale includes an animated pink/magenta/neon-purple/blue gradient, floating whale SVG, Dipper constellation, and twinkling star particles.
 - Public profile theme application always uses the profile owner's saved theme. Theme values are validated and persisted through the existing profile API.
-- Added `js/ascii-portraits.js` to manage up to three portraits, add/replace/remove/reorder controls, gentle 3.6-second rotation, and soft radial water-ripple morph transitions (no flip animation).
+- Added `js/ascii-portraits.js` to manage up to three portraits, add/replace/remove/reorder controls, 1.4-second rotation, and 3D flip transitions.
 - Kept `js/ascii.js` as the renderer and added theme palette support plus pointer/touch-driven character displacement ripples.
 - Added uploaded-audio autoplay attempts with a first-interaction retry when browser autoplay policy blocks initial playback. Uploaded audio retains pause/resume controls; Spotify uses its embedded player controls with autoplay requested.
 - Kept the existing Express/PostgreSQL routes and authentication flow; profile validation now accepts the new theme IDs and stores a backward-compatible `asciiPortraits` array capped at three entries.
-
-
-## ASCII portrait animation refinement
-- Removed the 3D flip animation and its perspective/backface CSS completely.
-- Added a soft, expanding water-ripple reveal between portrait images, with a feathered edge and subtle wave modulation.
-- Slowed portrait rotation to 3.6 seconds by default so the transition has time to complete.
-- Reworked the luminance-to-glyph ramp so bright image areas use sparse characters and dark areas use denser characters.
-- Increased sampling density to approximately 96–173 columns depending on rendered portrait width.
-- Replaced the former coarse three-color striping with a smooth theme-palette interpolation based on image darkness.
-- Preserved pointer-triggered character ripples and reduced-motion support.
