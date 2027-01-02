@@ -14,7 +14,7 @@ export function createAsciiPortraitManager(canvas, { interval = 1400 } = {}) {
     void stage.offsetWidth;
     stage.classList.add("portrait-flip");
     clearTimeout(transitionTimer);
-    transitionTimer = setTimeout(() => renderer.setImage(images[index]), 350);
+    transitionTimer = setTimeout(() => renderer.setImage(images[index]), 2000);
     stage.addEventListener("animationend", () => stage.classList.remove("portrait-flip"), { once: true });
   }
   function rotate() {
